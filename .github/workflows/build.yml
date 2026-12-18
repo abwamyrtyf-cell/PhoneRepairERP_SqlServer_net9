@@ -1,4 +1,4 @@
-name: Build PhoneRepairERP (Windows)
+name: Build PhoneRepairERP Installer (Windows)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-windows:
+  build-installer:
     runs-on: windows-latest
 
     steps:
@@ -18,9 +18,9 @@ jobs:
         with:
           dotnet-version: '9.0.x'
 
-      - name: Publish Backend (.NET 9 Self-Contained)
+      - name: Publish Backend (.NET 9 Single File)
         run: |
-          dotnet publish backend/PhoneRepair.Api/PhoneRepair.Api.csproj -c Release -r win-x64 --self-contained true -o release_output/backend
+          dotnet publish backend/PhoneRepair.Api/PhoneRepair.Api.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o release_output/backend
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -34,15 +34,64 @@ jobs:
           flutter pub get
           flutter build windows --release
 
-      - name: Package Output
+      - name: Prepare App & Silent Launcher
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release_output/frontend | Out-Null
           Copy-Item -Recurse -Force frontend/build/windows/x64/runner/Release/* release_output/frontend/
           if (Test-Path database) { Copy-Item -Recurse -Force database release_output/database }
 
-      - name: Upload Ready Windows Package
+          # إنشاء مشغّل ذكي يفتح السيرفر بالخلفية ثم الواجهة ويغلق السيرفر عند الخروج
+          @'
+          Set WshShell = CreateObject("WScript.Shell")
+          Set fso = CreateObject("Scripting.FileSystemObject")
+          dir = fso.GetParentFolderName(WScript.ScriptFullName)
+          WshShell.Run """" & dir & "\backend\PhoneRepair.Api.exe""", 0, False
+          WScript.Sleep 1500
+          WshShell.Run """" & dir & "\frontend\phone_repair_desktop.exe""", 1, True
+          WshShell.Run "taskkill /F /IM PhoneRepair.Api.exe", 0, False
+          '@ | Set-Content -Path "release_output/Launch_PhoneRepairERP.vbs" -Encoding ASCII
+
+      - name: Create Single Setup.exe (Inno Setup)
+        shell: pwsh
+        run: |
+          @'
+          [Setup]
+          AppName=PhoneRepair ERP
+          AppVersion=1.0
+          DefaultDirName={autopf}\PhoneRepairERP
+          DefaultGroupName=PhoneRepair ERP
+          OutputDir=installer_out
+          OutputBaseFilename=PhoneRepairERP_Setup
+          Compression=lzma2/ultra64
+          SolidCompression=yes
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          WizardStyle=modern
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
+
+          [Files]
+          Source: "release_output\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\PhoneRepair ERP"; Filename: "wscript.exe"; Parameters: """{app}\Launch_PhoneRepairERP.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\frontend\phone_repair_desktop.exe"
+          Name: "{autodesktop}\PhoneRepair ERP"; Filename: "wscript.exe"; Parameters: """{app}\Launch_PhoneRepairERP.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\frontend\phone_repair_desktop.exe"; Tasks: desktopicon
+
+          [Run]
+          Filename: "wscript.exe"; Parameters: """{app}\Launch_PhoneRepairERP.vbs"""; Description: "Launch PhoneRepair ERP"; Flags: nowait postinstall skipifsilent
+          '@ | Set-Content -Path "setup.iss" -Encoding ASCII
+
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y }
+          & $iscc setup.iss
+
+      - name: Upload Single Installer (.exe)
         uses: actions/upload-artifact@v4
         with:
-          name: PhoneRepairERP-Windows-Ready
-          path: release_output
+          name: PhoneRepairERP-Setup-Installer
+          path: installer_out/PhoneRepairERP_Setup.exe
