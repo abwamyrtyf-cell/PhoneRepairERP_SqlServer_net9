@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-installer:
     runs-on: windows-latest
@@ -41,7 +44,6 @@ jobs:
           Copy-Item -Recurse -Force frontend/build/windows/x64/runner/Release/* release_output/frontend/
           if (Test-Path database) { Copy-Item -Recurse -Force database release_output/database }
 
-          # إنشاء مشغّل ذكي يفتح السيرفر بالخلفية ثم الواجهة ويغلق السيرفر عند الخروج
           @'
           Set WshShell = CreateObject("WScript.Shell")
           Set fso = CreateObject("Scripting.FileSystemObject")
@@ -90,8 +92,13 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y }
           & $iscc setup.iss
 
-      - name: Upload Single Installer (.exe)
-        uses: actions/upload-artifact@v4
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: PhoneRepairERP-Setup-Installer
-          path: installer_out/PhoneRepairERP_Setup.exe
+          tag_name: latest
+          name: PhoneRepair ERP (Windows Setup)
+          body: |
+            نسخة التثبيت النهائية لنظام إدارة صيانة الهواتف (PhoneRepair ERP).
+            - قم بتحميل ملف `PhoneRepairERP_Setup.exe` وتشغيله مباشرة.
+          files: installer_out/PhoneRepairERP_Setup.exe
+          make_latest: true
