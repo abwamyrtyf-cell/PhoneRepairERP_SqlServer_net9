@@ -51,7 +51,7 @@ class Api {
     return _decode(r) as List<dynamic>;
   }
 
-  static Future> getMap(String path) async {
+  static Future<Map<String, dynamic>> getMap(String path) async {
     final r = await _send(() => http.get(Uri.parse('$base/$path'), headers: _headers));
     return _decode(r) as Map<String, dynamic>;
   }
