@@ -280,10 +280,10 @@ while ($true) {
     elseif ($op -eq 'query') {
       $cmd = New-Cmd $req
       $rd = $cmd.ExecuteReader()
-      $rows = New-Object System.Collections.ArrayList
+      $rows = [System.Collections.ArrayList]::new()
       try {
         while ($rd.Read()) {
-          $row = New-Object 'System.Collections.Generic.Dictionary[string,object]'
+          $row = @{}
           for ($i = 0; $i -lt $rd.FieldCount; $i++) {
             $row[$rd.GetName($i)] = Convert-Value $rd.GetValue($i)
           }
@@ -311,3 +311,4 @@ while ($true) {
 }
 """;
 }
+
