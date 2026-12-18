@@ -1,0 +1,48 @@
+name: Build PhoneRepairERP (Windows)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Publish Backend (.NET 9 Self-Contained)
+        run: |
+          dotnet publish backend/PhoneRepair.Api/PhoneRepair.Api.csproj -c Release -r win-x64 --self-contained true -o release_output/backend
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Build Frontend (Flutter Windows)
+        working-directory: frontend
+        run: |
+          flutter create --platforms=windows .
+          flutter pub get
+          flutter build windows --release
+
+      - name: Package Output
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release_output/frontend | Out-Null
+          Copy-Item -Recurse -Force frontend/build/windows/x64/runner/Release/* release_output/frontend/
+          if (Test-Path database) { Copy-Item -Recurse -Force database release_output/database }
+
+      - name: Upload Ready Windows Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhoneRepairERP-Windows-Ready
+          path: release_output
