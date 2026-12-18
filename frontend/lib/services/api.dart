@@ -10,7 +10,6 @@ class ApiException implements Exception {
 
 class Api {
   static const String base = 'http://localhost:5080/api';
-  // يجب أن يطابق ApiKey في appsettings.json
   static const String apiKey = 'phone-repair-local-key';
 
   static const Map<String, String> _headers = {
@@ -37,9 +36,7 @@ class Api {
         if (msgs.isNotEmpty) return msgs;
       }
       if (d is Map && d['title'] is String) return d['title'] as String;
-    } catch (_) {
-      // ليس JSON: نعرض النص كما هو
-    }
+    } catch (_) {}
     return text;
   }
 
